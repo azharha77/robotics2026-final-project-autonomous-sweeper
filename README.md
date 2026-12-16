@@ -75,7 +75,7 @@ Buat workspace, lalu clone repository ini sebagai folder `src`:
 ```bash
 mkdir -p ~/sweeper_ws
 cd ~/sweeper_ws
-git clone <REPO_URL> src
+git clone https://github.com/azharha77/robotics2026-final-project-autonomous-sweeper.git src
 ```
 
 Pasang dependensi yang belum ada. Perintah `rosdep init` cukup dijalankan sekali seumur laptop. Kalau muncul pesan `already initialized`, lewati saja:
