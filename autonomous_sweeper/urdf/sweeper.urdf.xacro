@@ -1,0 +1,221 @@
+<?xml version="1.0"?>
+<robot name="sweeper" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ================= Parameters (metres, kg) ================= -->
+  <xacro:property name="body_r"   value="0.17"/>   <!-- chassis radius -->
+  <xacro:property name="body_h"   value="0.08"/>   <!-- chassis height -->
+  <xacro:property name="body_z"   value="0.02"/>   <!-- ground clearance -->
+  <xacro:property name="body_m"   value="2.0"/>
+
+  <xacro:property name="wheel_r"  value="0.035"/>
+  <xacro:property name="wheel_w"  value="0.02"/>
+  <xacro:property name="wheel_y"  value="0.13"/>   <!-- half of wheel separation -->
+  <xacro:property name="wheel_m"  value="0.2"/>
+
+  <xacro:property name="caster_r" value="0.02"/>
+  <xacro:property name="caster_x" value="-0.13"/>
+
+  <xacro:property name="lidar_r"  value="0.035"/>
+  <xacro:property name="lidar_h"  value="0.03"/>
+
+  <xacro:property name="brush_r"  value="0.04"/>
+  <xacro:property name="brush_h"  value="0.005"/>
+
+  <!-- ================= Materials (RViz + Gazebo colours) ================= -->
+  <material name="blue">  <color rgba="0.1 0.3 0.8 1"/></material>
+  <material name="black"> <color rgba="0.1 0.1 0.1 1"/></material>
+  <material name="grey">  <color rgba="0.6 0.6 0.6 1"/></material>
+  <material name="yellow"><color rgba="0.9 0.8 0.1 1"/></material>
+
+  <!-- ================= Inertia macros ================= -->
+  <xacro:macro name="cylinder_inertia" params="m r h">
+    <inertia ixx="${m*(3*r*r + h*h)/12}" ixy="0" ixz="0"
+             iyy="${m*(3*r*r + h*h)/12}" iyz="0"
+             izz="${m*r*r/2}"/>
+  </xacro:macro>
+
+  <xacro:macro name="sphere_inertia" params="m r">
+    <inertia ixx="${2*m*r*r/5}" ixy="0" ixz="0"
+             iyy="${2*m*r*r/5}" iyz="0"
+             izz="${2*m*r*r/5}"/>
+  </xacro:macro>
+
+  <!-- ================= base_link (chassis) ================= -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 ${body_z + body_h/2}"/>
+      <geometry><cylinder radius="${body_r}" length="${body_h}"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${body_z + body_h/2}"/>
+      <geometry><cylinder radius="${body_r}" length="${body_h}"/></geometry>
+    </collision>
+    <inertial>
+      <!-- CoM slightly behind the axle so the robot rests on the caster -->
+      <origin xyz="-0.04 0 ${body_z + body_h/2}"/>
+      <mass value="${body_m}"/>
+      <xacro:cylinder_inertia m="${body_m}" r="${body_r}" h="${body_h}"/>
+    </inertial>
+  </link>
+
+  <!-- ================= Drive wheels (macro, like the module's "roda") ================= -->
+  <xacro:macro name="wheel" params="side y">
+    <link name="${side}_wheel_link">
+      <visual>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <!-- Sphere instead of cylinder: one contact point exactly under the wheel's centre line,
+             so the real wheel separation matches DiffDrive's wheel_separation (odometry calibration) -->
+        <geometry><sphere radius="${wheel_r}"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="${wheel_m}"/>
+        <xacro:cylinder_inertia m="${wheel_m}" r="${wheel_r}" h="${wheel_w}"/>
+      </inertial>
+    </link>
+
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${side}_wheel_link"/>
+      <origin xyz="0 ${y} ${wheel_r}" rpy="${-pi/2} 0 0"/>
+      <axis xyz="0 0 1"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:wheel side="left"  y="${wheel_y}"/>
+  <xacro:wheel side="right" y="${-wheel_y}"/>
+
+  <!-- ================= Caster wheel (frictionless sphere) ================= -->
+  <link name="caster_wheel_link">
+    <visual>
+      <geometry><sphere radius="${caster_r}"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <geometry><sphere radius="${caster_r}"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="0.05"/>
+      <xacro:sphere_inertia m="0.05" r="${caster_r}"/>
+    </inertial>
+  </link>
+
+  <joint name="caster_wheel_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="caster_wheel_link"/>
+    <origin xyz="${caster_x} 0 ${caster_r}"/>
+  </joint>
+
+  <gazebo reference="caster_wheel_link">
+    <mu1>0.0</mu1>
+    <mu2>0.0</mu2>
+  </gazebo>
+
+  <!-- ================= LiDAR (geometry; the sensor is defined in the Gazebo section) ================= -->
+  <link name="lidar_link">
+    <visual>
+      <geometry><cylinder radius="${lidar_r}" length="${lidar_h}"/></geometry>
+      <material name="black"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="${lidar_r}" length="${lidar_h}"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="0.1"/>
+      <xacro:cylinder_inertia m="0.1" r="${lidar_r}" h="${lidar_h}"/>
+    </inertial>
+  </link>
+
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="0 0 ${body_z + body_h + lidar_h/2}"/>
+  </joint>
+
+  <!-- ================= Cleaning (side) brush ================= -->
+  <!-- Visual only: no collision, so it doesn't rub on the floor in physics -->
+  <link name="cleaning_brush_link">
+    <visual>
+      <geometry><cylinder radius="${brush_r}" length="${brush_h}"/></geometry>
+      <material name="yellow"/>
+    </visual>
+    <inertial>
+      <mass value="0.02"/>
+      <xacro:cylinder_inertia m="0.02" r="${brush_r}" h="${brush_h}"/>
+    </inertial>
+  </link>
+
+  <joint name="cleaning_brush_joint" type="continuous">
+    <parent link="base_link"/>
+    <child link="cleaning_brush_link"/>
+    <origin xyz="0.12 -0.09 ${brush_h/2 + 0.003}"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+
+  <!-- ================= Gazebo systems ================= -->
+  <!-- Joint states come from the simulation, not from a ROS node -->
+  <gazebo>
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+      <topic>/joint_states</topic>
+    </plugin>
+    <plugin filename="gz-sim-diff-drive-system"
+            name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+      <wheel_separation>${2 * wheel_y}</wheel_separation>
+      <wheel_radius>${wheel_r}</wheel_radius>
+
+      <!-- Smooth starts/stops so the robot doesn't rock on its caster -->
+      <max_linear_acceleration>1.0</max_linear_acceleration>
+      <max_angular_acceleration>3.0</max_angular_acceleration>
+
+      <topic>/cmd_vel</topic>
+      <odom_topic>/odom</odom_topic>
+      <tf_topic>/tf</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_link</child_frame_id>
+      <odom_publish_frequency>30</odom_publish_frequency>
+    </plugin>
+  </gazebo>
+
+  <gazebo reference="lidar_link">
+    <sensor name="lidar" type="gpu_lidar">
+      <topic>/scan</topic>
+      <gz_frame_id>lidar_link</gz_frame_id>
+      <update_rate>10</update_rate>
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>1</samples>
+            <resolution>1</resolution>
+            <min_angle>0</min_angle>
+            <max_angle>0</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.12</min>
+          <max>8.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+</robot>

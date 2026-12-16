@@ -1,0 +1,16 @@
+# Goal: start cleaning until this coverage is reached
+float32 target_coverage     # percent, e.g. 95.0
+---
+# Result
+bool success
+float32 coverage            # percent
+float32 cleaned_area        # m^2
+float32 elapsed_time        # s (sim time)
+string message
+---
+# Feedback
+string status               # IDLE / CLEANING / BLOCKED / AVOIDING / COMPLETED / ERROR
+float32 coverage            # percent
+float32 cleaned_area        # m^2
+float32 total_area          # m^2 (cleanable)
+float32 remaining_area      # m^2
